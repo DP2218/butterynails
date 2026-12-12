@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { NAV_LINKS, SITE } from '@/data/site';
 
 export default function Navbar() {
@@ -9,7 +10,7 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-50 border-b border-charcoal/10 bg-ivory/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-3 sm:px-8 lg:px-12">
-        <a href="#top" className="inline-flex items-center shrink-0" aria-label={SITE.fullName}>
+        <Link href="/#top" className="inline-flex items-center shrink-0" aria-label={SITE.fullName}>
           <img
             src="/images/logo.png"
             alt={SITE.fullName}
@@ -17,24 +18,24 @@ export default function Navbar() {
             height={459}
             className="h-16 w-auto object-contain sm:h-20 md:h-24"
           />
-        </a>
+        </Link>
 
         <nav className="hidden items-center gap-8 md:flex" aria-label="Main navigation">
           {NAV_LINKS.map(link => (
-            <a
+            <Link
               key={link.href}
               href={link.href}
               className="text-xs font-medium uppercase tracking-[0.18em] text-charcoal/80 transition hover:text-gold"
             >
               {link.label}
-            </a>
+            </Link>
           ))}
-          <a
-            href="#book"
+          <Link
+            href="/#book"
             className="rounded-md bg-charcoal px-5 py-2.5 text-xs font-medium uppercase tracking-[0.16em] text-ivory transition hover:bg-gold"
           >
             Book Now
-          </a>
+          </Link>
         </nav>
 
         <button
@@ -59,14 +60,14 @@ export default function Navbar() {
         <div className="border-t border-charcoal/10 bg-ivory px-6 py-6 md:hidden">
           <nav className="flex flex-col gap-4" aria-label="Mobile navigation">
             {NAV_LINKS.map(link => (
-              <a
+              <Link
                 key={link.href}
                 href={link.href}
                 onClick={() => setMenuOpen(false)}
                 className="font-editorial text-2xl font-medium text-charcoal transition hover:text-gold"
               >
                 {link.label}
-              </a>
+              </Link>
             ))}
           </nav>
           <div className="mt-6 border-t border-charcoal/10 pt-4 text-sm text-muted">

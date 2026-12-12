@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { NAV_LINKS, SITE } from '@/data/site';
 
 export default function Footer() {
@@ -18,14 +19,20 @@ export default function Footer() {
               Explore
             </span>
             {NAV_LINKS.map(link => (
-              <a
+              <Link
                 key={link.href}
                 href={link.href}
                 className="w-fit text-sm text-ivory/80 transition hover:text-champagne"
               >
                 {link.label}
-              </a>
+              </Link>
             ))}
+            <Link
+              href="/#book"
+              className="w-fit text-sm text-ivory/80 transition hover:text-champagne"
+            >
+              Book
+            </Link>
           </nav>
 
           <div className="flex flex-col gap-2.5">

@@ -14,11 +14,11 @@ export const SITE = {
 } as const;
 
 export const NAV_LINKS = [
-  { href: '#styles', label: 'Styles' },
-  { href: '#press-ons', label: 'Press-Ons' },
-  { href: '#gallery', label: 'Gallery' },
-  { href: '#services', label: 'Services' },
-  { href: '#book', label: 'Book' },
+  { href: '/#styles', label: 'Styles' },
+  { href: '/#press-ons', label: 'Press-Ons' },
+  { href: '/gallery', label: 'Gallery' },
+  { href: '/#services', label: 'Services' },
+  { href: '/#reviews', label: 'Reviews' },
 ] as const;
 
 export const SIGNATURE_STYLES = [

@@ -3,7 +3,7 @@ import Reveal from '@/components/ui/Reveal';
 
 export default function Faq() {
   return (
-    <section id="faq" className="border-t border-charcoal/10 bg-ivory py-20 lg:py-24">
+    <section id="faq" className="border-t border-charcoal/10 bg-cream py-20 lg:py-24">
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-5 sm:px-8 lg:grid-cols-12 lg:px-12">
         <Reveal className="lg:col-span-5">
           <p className="text-xs font-medium uppercase tracking-[0.22em] text-gold">
@@ -19,7 +19,7 @@ export default function Faq() {
         </Reveal>
 
         <Reveal className="lg:col-span-7" delayMs={80}>
-          <div className="divide-y divide-charcoal/12 rounded-xl border border-charcoal/12 bg-cream px-6">
+          <div className="divide-y divide-charcoal/12 rounded-xl border border-charcoal/12 bg-ivory px-6">
             {FAQS.map(item => (
               <details key={item.q} className="group py-5">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium text-charcoal">
