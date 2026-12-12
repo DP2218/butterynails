@@ -18,7 +18,7 @@ const STORAGE_KEY = 'buttery_nails_reviews_v1';
 const INITIAL_REVIEWS: ReviewItem[] = [
   {
     id: 'r1',
-    name: 'Aayushi P.',
+    name: 'Sonal',
     service: 'Chrome & Cat-Eye',
     rating: 5,
     description:
@@ -38,7 +38,7 @@ const INITIAL_REVIEWS: ReviewItem[] = [
   },
   {
     id: 'r3',
-    name: 'Meera K.',
+    name: 'Shreya',
     service: '3D Floral & Foil',
     rating: 5,
     description:
