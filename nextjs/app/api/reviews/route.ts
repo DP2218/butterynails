@@ -13,20 +13,34 @@ export interface StoredReview {
 
 const BLOB_PREFIX = 'reviews/';
 
-async function readBlobReview(pathname: string, url: string): Promise<StoredReview | null> {
+function getBlobToken(): string | undefined {
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    return process.env.BLOB_READ_WRITE_TOKEN;
+  }
+  const custom = Object.entries(process.env).find(
+    ([key, val]) => key.endsWith('_READ_WRITE_TOKEN') && Boolean(val)
+  );
+  return custom?.[1];
+}
+
+async function readBlobReview(
+  pathname: string,
+  url: string,
+  token: string
+): Promise<StoredReview | null> {
+  try {
+    const result = await get(pathname, { access: 'private', token });
+    if (result?.statusCode === 200 && result.stream) {
+      return (await new Response(result.stream).json()) as StoredReview;
+    }
+  } catch {
+    // Fall back to direct fetch if store is public
+  }
+
   try {
     const res = await fetch(url, { cache: 'no-store' });
     if (res.ok) {
       return (await res.json()) as StoredReview;
-    }
-  } catch {
-    // Fall back to private blob read below
-  }
-
-  try {
-    const result = await get(pathname, { access: 'private' });
-    if (result?.statusCode === 200 && result.stream) {
-      return (await new Response(result.stream).json()) as StoredReview;
     }
   } catch {
     // Ignore unreadable blob
@@ -36,22 +50,33 @@ async function readBlobReview(pathname: string, url: string): Promise<StoredRevi
 }
 
 export async function GET() {
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
-    return NextResponse.json({ reviews: [], persistent: false });
+  const token = getBlobToken();
+  if (!token) {
+    return NextResponse.json({
+      reviews: [],
+      persistent: false,
+      reason: 'missing_blob_token',
+    });
   }
 
   try {
-    const { blobs } = await list({ prefix: BLOB_PREFIX, limit: 100 });
+    const { blobs } = await list({ prefix: BLOB_PREFIX, limit: 100, token });
     const sorted = [...blobs].sort(
       (a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime()
     );
 
-    const items = await Promise.all(sorted.map(b => readBlobReview(b.pathname, b.url)));
+    const items = await Promise.all(
+      sorted.map(b => readBlobReview(b.pathname, b.url, token))
+    );
     const reviews = items.filter((item): item is StoredReview => Boolean(item && item.id));
 
     return NextResponse.json({ reviews, persistent: true });
-  } catch {
-    return NextResponse.json({ reviews: [], persistent: false });
+  } catch (err) {
+    return NextResponse.json({
+      reviews: [],
+      persistent: false,
+      reason: err instanceof Error ? err.message : 'blob_list_failed',
+    });
   }
 }
 
@@ -90,30 +115,34 @@ export async function POST(request: Request) {
     }),
   };
 
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
-    return NextResponse.json({ review, persistent: false }, { status: 201 });
+  const token = getBlobToken();
+  if (!token) {
+    return NextResponse.json(
+      { review, persistent: false, reason: 'missing_blob_token' },
+      { status: 201 }
+    );
   }
 
   const pathname = `${BLOB_PREFIX}${review.id}.json`;
   const payload = JSON.stringify(review);
 
   try {
-    try {
-      await put(pathname, payload, {
-        access: 'public',
-        contentType: 'application/json',
-        addRandomSuffix: true,
-      });
-    } catch {
-      await put(pathname, payload, {
-        access: 'private',
-        contentType: 'application/json',
-        addRandomSuffix: true,
-      });
-    }
+    await put(pathname, payload, {
+      access: 'private',
+      contentType: 'application/json',
+      addRandomSuffix: true,
+      token,
+    });
 
     return NextResponse.json({ review, persistent: true }, { status: 201 });
-  } catch {
-    return NextResponse.json({ review, persistent: false }, { status: 201 });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        review,
+        persistent: false,
+        reason: err instanceof Error ? err.message : 'blob_put_failed',
+      },
+      { status: 201 }
+    );
   }
 }
