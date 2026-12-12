@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SITE } from '@/data/site';
 
 export interface ReviewItem {
@@ -74,11 +74,47 @@ function Stars({ count }: { count: number }) {
   );
 }
 
+function compressImage(file: File): Promise<string> {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      if (!result) {
+        resolve('');
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 900;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(result);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => resolve(result);
+      img.src = result;
+    };
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function Reviews() {
   const [reviews, setReviews] = useState<ReviewItem[]>(INITIAL_REVIEWS);
   const [modalOpen, setModalOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const trackRef = useRef<HTMLDivElement>(null);
 
-  // Form states for guided review questions
+  // Guided review form states
   const [name, setName] = useState('');
   const [service, setService] = useState(SERVICE_OPTIONS[0] ?? 'Gel Extensions');
   const [rating, setRating] = useState(5);
@@ -87,17 +123,42 @@ export default function Reviews() {
   const [submittedNotice, setSubmittedNotice] = useState('');
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as ReviewItem[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setReviews([...parsed, ...INITIAL_REVIEWS]);
+    let active = true;
+    async function loadReviews() {
+      let localList: ReviewItem[] = [];
+      try {
+        const saved = window.localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved) as ReviewItem[];
+          if (Array.isArray(parsed)) localList = parsed;
         }
+      } catch {
+        // Ignore storage errors
       }
-    } catch {
-      // Ignore storage errors
+
+      try {
+        const res = await fetch('/api/reviews', { cache: 'no-store' });
+        if (res.ok) {
+          const data = (await res.json()) as { reviews?: ReviewItem[]; persistent?: boolean };
+          if (!active) return;
+          const serverList = Array.isArray(data.reviews) ? data.reviews : [];
+          if (data.persistent) {
+            setReviews([...serverList, ...INITIAL_REVIEWS]);
+            return;
+          }
+        }
+      } catch {
+        // Fallback to local reviews below
+      }
+
+      if (active && localList.length > 0) {
+        setReviews([...localList, ...INITIAL_REVIEWS]);
+      }
     }
+    loadReviews();
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -109,52 +170,78 @@ export default function Reviews() {
     return () => window.removeEventListener('keydown', onKey);
   }, [modalOpen]);
 
-  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) {
       setPhotoData('');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setPhotoData(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    const compressed = await compressImage(file);
+    setPhotoData(compressed);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !finishNote.trim()) return;
+  const slideBy = (direction: -1 | 1) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const step = Math.max(300, Math.round(el.clientWidth * 0.85));
+    el.scrollBy({ left: direction * step, behavior: 'smooth' });
+  };
 
-    const newReview: ReviewItem = {
-      id: `user-${Date.now()}`,
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !finishNote.trim() || submitting) return;
+
+    setSubmitting(true);
+    const payload = {
       name: name.trim(),
       service,
       rating,
       description: finishNote.trim(),
       image: photoData || '/gallery/photos/photo-01.jpg',
-      date: 'Just now',
     };
 
-    setReviews(prev => [newReview, ...prev]);
+    let savedReview: ReviewItem = {
+      id: `user-${Date.now()}`,
+      ...payload,
+      date: 'Just now',
+    };
+    let isPersistent = false;
 
     try {
-      const existingRaw = window.localStorage.getItem(STORAGE_KEY);
-      const existing = existingRaw ? (JSON.parse(existingRaw) as ReviewItem[]) : [];
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify([newReview, ...existing]));
+      const res = await fetch('/api/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { review?: ReviewItem; persistent?: boolean };
+        if (data.review) savedReview = data.review;
+        isPersistent = Boolean(data.persistent);
+      }
     } catch {
-      // Ignore storage quota errors
+      // Fallback to localStorage below
     }
 
+    if (!isPersistent) {
+      try {
+        const existingRaw = window.localStorage.getItem(STORAGE_KEY);
+        const existing = existingRaw ? (JSON.parse(existingRaw) as ReviewItem[]) : [];
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify([savedReview, ...existing]));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    setReviews(prev => [savedReview, ...prev]);
     setName('');
     setService(SERVICE_OPTIONS[0] ?? 'Gel Extensions');
     setRating(5);
     setFinishNote('');
     setPhotoData('');
+    setSubmitting(false);
     setModalOpen(false);
-    setSubmittedNotice('Thank you! Your review is now live below.');
+    setSubmittedNotice('Thank you! Your review has been added to the slider below.');
+    trackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
   };
 
   return (
@@ -169,21 +256,39 @@ export default function Reviews() {
               Client Reviews
             </h2>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted sm:text-base">
-              Real sets, real feedback. Share your experience with {SITE.fullName} and add a photo
-              of your nails.
+              Real sets, real feedback. Swipe through reviews or share your experience with{' '}
+              {SITE.fullName}.
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setSubmittedNotice('');
-              setModalOpen(true);
-            }}
-            className="inline-flex w-fit cursor-pointer items-center justify-center rounded-md bg-charcoal px-7 py-3.5 text-xs font-medium uppercase tracking-[0.16em] text-ivory transition hover:bg-gold"
-          >
-            Write Review
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => slideBy(-1)}
+              aria-label="Previous reviews"
+              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-charcoal/20 bg-cream text-charcoal transition hover:border-gold hover:text-gold"
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              onClick={() => slideBy(1)}
+              aria-label="Next reviews"
+              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-charcoal/20 bg-cream text-charcoal transition hover:border-gold hover:text-gold"
+            >
+              →
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSubmittedNotice('');
+                setModalOpen(true);
+              }}
+              className="inline-flex cursor-pointer items-center justify-center rounded-md bg-charcoal px-6 py-3 text-xs font-medium uppercase tracking-[0.16em] text-ivory transition hover:bg-gold"
+            >
+              Write Review
+            </button>
+          </div>
         </div>
 
         {submittedNotice ? (
@@ -195,11 +300,15 @@ export default function Reviews() {
           </p>
         ) : null}
 
-        <div className="mt-12 grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
+        {/* Horizontal Slider */}
+        <div
+          ref={trackRef}
+          className="mt-10 flex snap-x snap-mandatory gap-6 overflow-x-auto pb-4 scroll-smooth"
+        >
           {reviews.map(review => (
             <article
               key={review.id}
-              className="flex h-full flex-col overflow-hidden rounded-xl border border-charcoal/12 bg-cream transition hover:border-gold/50 hover:shadow-md"
+              className="flex w-[86%] shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-charcoal/12 bg-cream transition hover:border-gold/50 hover:shadow-md sm:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)]"
             >
               <div className="aspect-[4/5] w-full overflow-hidden bg-ivory">
                 <img
@@ -271,7 +380,6 @@ export default function Reviews() {
             </div>
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-              {/* Q1 */}
               <label className="block">
                 <span className="text-xs font-medium uppercase tracking-[0.16em] text-charcoal">
                   1. What is your name?
@@ -281,12 +389,11 @@ export default function Reviews() {
                   required
                   value={name}
                   onChange={e => setName(e.target.value)}
-                  placeholder="e.g. Priya M."
+                  placeholder="e.g. Mahima Panchal"
                   className="mt-1.5 w-full rounded-md border border-charcoal/20 bg-cream px-3.5 py-2.5 text-sm text-charcoal outline-none focus:border-gold"
                 />
               </label>
 
-              {/* Q2 */}
               <div>
                 <span className="text-xs font-medium uppercase tracking-[0.16em] text-charcoal">
                   2. How many stars would you give your set?
@@ -315,7 +422,6 @@ export default function Reviews() {
                 </div>
               </div>
 
-              {/* Q3 */}
               <label className="block">
                 <span className="text-xs font-medium uppercase tracking-[0.16em] text-charcoal">
                   3. Which service or style did you get?
@@ -333,7 +439,6 @@ export default function Reviews() {
                 </select>
               </label>
 
-              {/* Q4 */}
               <label className="block">
                 <span className="text-xs font-medium uppercase tracking-[0.16em] text-charcoal">
                   4. How did you like the finish, comfort &amp; detailing?
@@ -348,7 +453,6 @@ export default function Reviews() {
                 />
               </label>
 
-              {/* Q5 */}
               <label className="block">
                 <span className="text-xs font-medium uppercase tracking-[0.16em] text-charcoal">
                   5. Add a photo of your nails (optional)
@@ -370,9 +474,10 @@ export default function Reviews() {
 
               <button
                 type="submit"
-                className="w-full cursor-pointer rounded-md bg-charcoal px-6 py-3.5 text-xs font-medium uppercase tracking-[0.16em] text-ivory transition hover:bg-gold"
+                disabled={submitting}
+                className="w-full cursor-pointer rounded-md bg-charcoal px-6 py-3.5 text-xs font-medium uppercase tracking-[0.16em] text-ivory transition hover:bg-gold disabled:opacity-60"
               >
-                Submit Review
+                {submitting ? 'Submitting...' : 'Submit Review'}
               </button>
             </form>
           </div>
