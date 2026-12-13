@@ -359,7 +359,7 @@ export default function Reviews() {
                   required
                   value={name}
                   onChange={e => setName(e.target.value)}
-                  placeholder="e.g. Tinal Patel"
+                  placeholder="e.g. Tinal Patel       "
                   className="mt-1.5 w-full rounded-md border border-charcoal/20 bg-cream px-3.5 py-2.5 text-sm text-charcoal outline-none focus:border-gold"
                 />
               </label>
