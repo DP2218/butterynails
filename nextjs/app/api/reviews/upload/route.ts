@@ -2,13 +2,12 @@ import { NextResponse } from 'next/server';
 import { put } from '@vercel/blob';
 
 function getBlobToken(): string | undefined {
-  if (process.env.BLOB_READ_WRITE_TOKEN) {
-    return process.env.BLOB_READ_WRITE_TOKEN;
-  }
-  const custom = Object.entries(process.env).find(
-    ([key, val]) => key.endsWith('_READ_WRITE_TOKEN') && Boolean(val)
-  );
-  return custom?.[1];
+  const raw =
+    process.env.BLOB_READ_WRITE_TOKEN ||
+    Object.entries(process.env).find(
+      ([key, val]) => key.endsWith('_READ_WRITE_TOKEN') && Boolean(val)
+    )?.[1];
+  return raw ? raw.trim().replace(/^["']|["']$/g, '') : undefined;
 }
 
 export async function POST(request: Request) {
