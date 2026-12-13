@@ -127,14 +127,17 @@ export async function POST(request: Request) {
   const payload = JSON.stringify(review);
 
   try {
-    await put(pathname, payload, {
+    const uploaded = await put(pathname, payload, {
       access: 'private',
       contentType: 'application/json',
       addRandomSuffix: true,
       token,
     });
 
-    return NextResponse.json({ review, persistent: true }, { status: 201 });
+    return NextResponse.json(
+      { review, persistent: true, blobPathname: uploaded.pathname },
+      { status: 201 }
+    );
   } catch (err) {
     return NextResponse.json(
       {

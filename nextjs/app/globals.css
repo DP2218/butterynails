@@ -44,6 +44,52 @@
   transform: translateY(0);
 }
 
+/* Gentle hero entrance, floating close-ups & slow shine */
+@keyframes heroFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes heroFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes heroShine {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  35%, 100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+.hero-fade {
+  animation: heroFadeUp 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-float {
+  animation: heroFloat 5.5s ease-in-out infinite;
+}
+
+.hero-float-delayed {
+  animation: heroFloat 6.5s 1.2s ease-in-out infinite;
+}
+
+.hero-shine {
+  animation: heroShine 7.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -52,5 +98,11 @@
     opacity: 1;
     transform: none;
     transition: none;
+  }
+  .hero-fade,
+  .hero-float,
+  .hero-float-delayed,
+  .hero-shine {
+    animation: none;
   }
 }

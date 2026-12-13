@@ -13,8 +13,6 @@ export interface ReviewItem {
   date: string;
 }
 
-const STORAGE_KEY = 'buttery_nails_reviews_v1';
-
 const INITIAL_REVIEWS: ReviewItem[] = [
   {
     id: 'r1',
@@ -109,9 +107,7 @@ function compressImage(file: File): Promise<string> {
 }
 
 export default function Reviews() {
-  const [reviews, setReviews] = useState<ReviewItem[]>(INITIAL_REVIEWS);
   const [modalOpen, setModalOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const trackRef = useRef<HTMLDivElement>(null);
 
   // Guided review form states
@@ -120,46 +116,10 @@ export default function Reviews() {
   const [rating, setRating] = useState(5);
   const [finishNote, setFinishNote] = useState('');
   const [photoData, setPhotoData] = useState('');
+  const [uploadedPathname, setUploadedPathname] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [submittedNotice, setSubmittedNotice] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    async function loadReviews() {
-      let localList: ReviewItem[] = [];
-      try {
-        const saved = window.localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved) as ReviewItem[];
-          if (Array.isArray(parsed)) localList = parsed;
-        }
-      } catch {
-        // Ignore storage errors
-      }
-
-      try {
-        const res = await fetch('/api/reviews', { cache: 'no-store' });
-        if (res.ok) {
-          const data = (await res.json()) as { reviews?: ReviewItem[]; persistent?: boolean };
-          if (!active) return;
-          const serverList = Array.isArray(data.reviews) ? data.reviews : [];
-          if (data.persistent) {
-            setReviews([...serverList, ...INITIAL_REVIEWS]);
-            return;
-          }
-        }
-      } catch {
-        // Fallback to local reviews below
-      }
-
-      if (active && localList.length > 0) {
-        setReviews([...localList, ...INITIAL_REVIEWS]);
-      }
-    }
-    loadReviews();
-    return () => {
-      active = false;
-    };
-  }, []);
+  const [waShareUrl, setWaShareUrl] = useState('');
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -174,10 +134,33 @@ export default function Reviews() {
     const file = e.target.files?.[0];
     if (!file) {
       setPhotoData('');
+      setUploadedPathname('');
       return;
     }
     const compressed = await compressImage(file);
     setPhotoData(compressed);
+    setUploadedPathname('');
+
+    if (compressed) {
+      setUploadingPhoto(true);
+      try {
+        const res = await fetch('/api/reviews/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: compressed }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { uploaded?: boolean; pathname?: string };
+          if (data.uploaded && data.pathname) {
+            setUploadedPathname(data.pathname);
+          }
+        }
+      } catch {
+        // Ignore upload errors; user can still attach in WhatsApp
+      } finally {
+        setUploadingPhoto(false);
+      }
+    }
   };
 
   const slideBy = (direction: -1 | 1) => {
@@ -187,61 +170,38 @@ export default function Reviews() {
     el.scrollBy({ left: direction * step, behavior: 'smooth' });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !finishNote.trim() || submitting) return;
+    if (!name.trim() || !finishNote.trim() || uploadingPhoto) return;
 
-    setSubmitting(true);
-    const payload = {
-      name: name.trim(),
-      service,
-      rating,
-      description: finishNote.trim(),
-      image: photoData || '/gallery/photos/photo-01.jpg',
-    };
+    const starsText = `${'★'.repeat(rating)}${'☆'.repeat(5 - rating)} (${rating}/5)`;
+    const photoLine = uploadedPathname
+      ? `• Photo: ${window.location.origin}/api/reviews/photo?pathname=${encodeURIComponent(uploadedPathname)}`
+      : photoData
+        ? '• Photo: (Please attach your nail photo in this chat)'
+        : null;
 
-    let savedReview: ReviewItem = {
-      id: `user-${Date.now()}`,
-      ...payload,
-      date: 'Just now',
-    };
-    let isPersistent = false;
+    const waLines = [
+      'Hi Buttery Nails! Here is my review:',
+      `• Name: ${name.trim()}`,
+      `• Rating: ${starsText}`,
+      `• Service: ${service}`,
+      `• Review: ${finishNote.trim()}`,
+      photoLine,
+    ].filter(Boolean);
 
-    try {
-      const res = await fetch('/api/reviews', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { review?: ReviewItem; persistent?: boolean };
-        if (data.review) savedReview = data.review;
-        isPersistent = Boolean(data.persistent);
-      }
-    } catch {
-      // Fallback to localStorage below
-    }
+    const waUrl = `https://wa.me/${SITE.whatsappNumber}?text=${encodeURIComponent(waLines.join('\n'))}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
 
-    if (!isPersistent) {
-      try {
-        const existingRaw = window.localStorage.getItem(STORAGE_KEY);
-        const existing = existingRaw ? (JSON.parse(existingRaw) as ReviewItem[]) : [];
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify([savedReview, ...existing]));
-      } catch {
-        // Ignore storage errors
-      }
-    }
-
-    setReviews(prev => [savedReview, ...prev]);
     setName('');
     setService(SERVICE_OPTIONS[0] ?? 'Gel Extensions');
     setRating(5);
     setFinishNote('');
     setPhotoData('');
-    setSubmitting(false);
+    setUploadedPathname('');
+    setWaShareUrl(waUrl);
     setModalOpen(false);
-    setSubmittedNotice('Thank you! Your review has been added to the slider below.');
-    trackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+    setSubmittedNotice('WhatsApp is ready! If it did not open automatically, tap the button:');
   };
 
   return (
@@ -256,8 +216,8 @@ export default function Reviews() {
               Client Reviews
             </h2>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted sm:text-base">
-              Real sets, real feedback. Swipe through reviews or share your experience with{' '}
-              {SITE.fullName}.
+              Real sets, real feedback. Swipe through reviews or send your review directly on
+              WhatsApp.
             </p>
           </div>
 
@@ -292,12 +252,22 @@ export default function Reviews() {
         </div>
 
         {submittedNotice ? (
-          <p
-            className="mt-6 rounded-lg border border-gold/30 bg-cream px-4 py-3 text-sm font-medium text-gold"
+          <div
+            className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-gold/30 bg-cream px-4 py-3 text-sm font-medium text-gold"
             role="status"
           >
-            {submittedNotice}
-          </p>
+            <span>{submittedNotice}</span>
+            {waShareUrl ? (
+              <a
+                href={waShareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center rounded-md bg-charcoal px-4 py-2 text-xs font-medium uppercase tracking-[0.14em] text-ivory transition hover:bg-gold"
+              >
+                Open WhatsApp →
+              </a>
+            ) : null}
+          </div>
         ) : null}
 
         {/* Horizontal Slider */}
@@ -305,7 +275,7 @@ export default function Reviews() {
           ref={trackRef}
           className="mt-10 flex snap-x snap-mandatory gap-6 overflow-x-auto pb-4 scroll-smooth"
         >
-          {reviews.map(review => (
+          {INITIAL_REVIEWS.map(review => (
             <article
               key={review.id}
               className="flex w-[86%] shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-charcoal/12 bg-cream transition hover:border-gold/50 hover:shadow-md sm:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)]"
@@ -347,20 +317,20 @@ export default function Reviews() {
       {/* Write Review Guided Modal */}
       {modalOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-espresso/75 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-espresso/75 p-4 py-8 backdrop-blur-sm sm:items-center"
           role="dialog"
           aria-modal="true"
           aria-labelledby="write-review-title"
           onClick={() => setModalOpen(false)}
         >
           <div
-            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-gold/30 bg-ivory p-6 shadow-2xl sm:p-8"
+            className="my-auto w-full max-w-lg rounded-2xl border border-gold/30 bg-ivory p-6 shadow-2xl sm:p-8"
             onClick={e => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4 border-b border-charcoal/10 pb-4">
               <div>
                 <p className="text-xs font-medium uppercase tracking-[0.2em] text-gold">
-                  Share Your Experience
+                  Send via WhatsApp
                 </p>
                 <h3
                   id="write-review-title"
@@ -464,20 +434,29 @@ export default function Reviews() {
                   className="mt-1.5 block w-full cursor-pointer text-xs text-muted file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-charcoal/20 file:bg-cream file:px-3 file:py-2 file:text-xs file:font-medium file:text-charcoal hover:file:border-gold"
                 />
                 {photoData ? (
-                  <img
-                    src={photoData}
-                    alt="Uploaded nail preview"
-                    className="mt-3 h-28 w-28 rounded-lg border border-gold/30 object-cover"
-                  />
+                  <div className="mt-3 flex items-center gap-3">
+                    <img
+                      src={photoData}
+                      alt="Uploaded nail preview"
+                      className="h-24 w-24 rounded-lg border border-gold/30 object-cover"
+                    />
+                    <span className="text-xs text-muted">
+                      {uploadingPhoto
+                        ? 'Uploading photo...'
+                        : uploadedPathname
+                          ? 'Photo link ready for WhatsApp'
+                          : 'Attach this photo in WhatsApp chat'}
+                    </span>
+                  </div>
                 ) : null}
               </label>
 
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={uploadingPhoto}
                 className="w-full cursor-pointer rounded-md bg-charcoal px-6 py-3.5 text-xs font-medium uppercase tracking-[0.16em] text-ivory transition hover:bg-gold disabled:opacity-60"
               >
-                {submitting ? 'Submitting...' : 'Submit Review'}
+                {uploadingPhoto ? 'Uploading Photo...' : 'Send Review on WhatsApp'}
               </button>
             </form>
           </div>

@@ -8,15 +8,15 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-charcoal/10 bg-ivory/90 backdrop-blur-md">
+    <header className="sticky top-0 z-50 border-b border-charcoal/10 bg-ivory">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-3 sm:px-8 lg:px-12">
-        <Link href="/#top" className="inline-flex items-center shrink-0" aria-label={SITE.fullName}>
+        <Link href="/#top" className="inline-flex shrink-0 items-center" aria-label={SITE.fullName}>
           <img
             src="/images/logo.png"
             alt={SITE.fullName}
             width={635}
             height={459}
-            className="h-16 w-auto object-contain sm:h-20 md:h-24"
+            className="h-[56px] w-auto md:h-[76px]"
           />
         </Link>
 
@@ -25,7 +25,7 @@ export default function Navbar() {
             <Link
               key={link.href}
               href={link.href}
-              className="text-xs font-medium uppercase tracking-[0.18em] text-charcoal/80 transition hover:text-gold"
+              className="text-xs font-medium uppercase tracking-[0.18em] text-charcoal transition hover:text-gold"
             >
               {link.label}
             </Link>
@@ -43,7 +43,7 @@ export default function Navbar() {
           onClick={() => setMenuOpen(prev => !prev)}
           aria-expanded={menuOpen}
           aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-          className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-charcoal/20 text-charcoal md:hidden"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-charcoal/20 bg-ivory text-charcoal md:hidden"
         >
           <span className="sr-only">{menuOpen ? 'Close menu' : 'Open menu'}</span>
           <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
